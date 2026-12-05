@@ -67,6 +67,40 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;34.0.0"
 
+      # Permanent signing: decode the keystore from the repository secrets and write
+      # keystore.properties (git-ignored) so every build uses the same key and updates install in place.
+      - name: Write permanent signing config from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::warning::Signing secrets are missing; the APK will use the temporary debug key."
+            exit 0
+          fi
+          keystore_file="$RUNNER_TEMP/rayean-release.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore_file"
+          {
+            echo "storeFile=$keystore_file"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "storeType=pkcs12"
+          } > keystore.properties
+          echo "Permanent signing config written."
+
+      # Every new GitHub machine would sign the APK with a new temporary key, and Android then
+      # refuses to install the new APK over the old one. Reusing the key lets updates install directly.
+      - name: Reuse the same debug signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: rayean-debug-keystore-v1
+
       - name: Make gradlew executable
         run: chmod +x gradlew
 
