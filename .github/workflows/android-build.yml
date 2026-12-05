@@ -104,6 +104,10 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      # Round-trip check for the QR generator: every test text must encode and decode back exactly.
+      - name: Test QR code round trip
+        run: ./gradlew testDebugUnitTest --tests "com.rayean.aikeyboard.qr.*" --no-daemon --stacktrace
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
